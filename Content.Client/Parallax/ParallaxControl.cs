@@ -54,6 +54,13 @@ public sealed partial class ParallaxControl : Control
         foreach (var layer in _parallaxManager.GetParallaxLayers(_parallaxPrototype))
         {
             var tex = layer.Texture;
+
+            // A 1x1 transparent texture is the failure fallback (corrupt/missing generated cache):
+            // tiling it would emit a screen-full of tiny quads (~460k/frame on the web client).
+            // Skip the layer entirely so the background just shows through.
+            if (tex == Robust.Client.Graphics.Texture.Transparent)
+                continue;
+
             var texSize = new Vector2i(
                 (int)(tex.Size.X * Size.X * layer.Config.Scale.X / 1920 * ScaleX),
                 (int)(tex.Size.Y * Size.X * layer.Config.Scale.Y / 1920 * ScaleY)

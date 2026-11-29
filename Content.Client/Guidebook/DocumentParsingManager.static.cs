@@ -29,7 +29,10 @@ public sealed partial class DocumentParsingManager
             Try(Char('t')).ThenReturn('\t')
         )));
 
-    private static readonly Parser<char, Unit> SkipNewline = Whitespace.SkipUntil(Char('\n'));
+    // SkipUntil (a generic instance method) fails to bind on the mono-wasm interpreter. Per Pidgin
+    // docs p.SkipUntil(q) == p.SkipManyThen(q).ThenReturn(Unit.Value), which binds fine and is
+    // semantically equivalent.
+    private static readonly Parser<char, Unit> SkipNewline = Whitespace.SkipManyThen(Char('\n')).ThenReturn(Unit.Value);
 
     private static readonly Parser<char, char> TrySingleNewlineToSpace =
         Try(SkipNewline).Then(SkipWhitespaces).ThenReturn(' ');
@@ -54,7 +57,7 @@ public sealed partial class DocumentParsingManager
         Try(SkipNewline.Then(SkipNewline)).Then(SkipWhitespaces);
 
     private static readonly Parser<char, Unit> TryLookTextEnd =
-        Lookahead(OneOf(TryStartTag, TryStartList, TryStartParagraph, Try(Whitespace.SkipUntil(End))));
+        Lookahead(OneOf(TryStartTag, TryStartList, TryStartParagraph, Try(Whitespace.SkipManyThen(End).ThenReturn(Unit.Value))));
 
     private static readonly Parser<char, string> TextParser =
         TextChar.AtLeastOnceUntil(TryLookTextEnd).Select(string.Concat);

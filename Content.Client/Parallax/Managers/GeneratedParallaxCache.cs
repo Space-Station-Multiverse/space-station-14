@@ -97,12 +97,16 @@ public sealed partial class GeneratedParallaxCache : IPostInjectInit
 
         var debugParallax = _cfg.GetCVar(CCVars.ParallaxDebug);
 
+        // Keep the freshly generated image around in case the disk round-trip fails below (it does
+        // on the browser/WASM client, whose virtual UserData PNG re-encode+decode can corrupt).
+        Image<Rgba32>? generated = null;
+
         if (debugParallax
             || !_res.UserData.TryReadAllText(PreviousConfigPath(id), out var previousParallaxConfig)
             || previousParallaxConfig != parallaxConfig)
         {
             var table = Toml.ReadString(parallaxConfig);
-            await UpdateCachedTexture(id, table, debugParallax, cancel);
+            generated = await UpdateCachedTexture(id, table, debugParallax, cancel);
 
             //Update the previous config
             using var writer = _res.UserData.OpenWriteText(PreviousConfigPath(id));
@@ -111,7 +115,9 @@ public sealed partial class GeneratedParallaxCache : IPostInjectInit
 
         try
         {
-            return GetCachedTexture(id);
+            var texture = GetCachedTexture(id);
+            generated?.Dispose();
+            return texture;
         }
         catch (Exception ex)
         {
@@ -127,16 +133,32 @@ public sealed partial class GeneratedParallaxCache : IPostInjectInit
                 // The show must go on.
             }
 
+            // Fall back to uploading the freshly generated RGBA image in-memory instead of returning
+            // the 1x1 transparent texture (whose tiled draw floods the renderer with ~460k quads and
+            // previously crashed the web client). Browser fix; desktop normally never reaches here.
+            if (generated != null)
+            {
+                try
+                {
+                    return IoCManager.Resolve<Robust.Client.Graphics.IClyde>()
+                        .LoadTextureFromImage(generated, $"Parallax {id}");
+                }
+                catch (Exception e2)
+                {
+                    _sawmill.Error($"Parallax in-memory texture also failed: {e2}");
+                }
+            }
+
             return Texture.Transparent;
         }
     }
 
-    private async Task UpdateCachedTexture(string id, TomlTable config, bool saveDebugLayers, CancellationToken cancel)
+    private async Task<Image<Rgba32>> UpdateCachedTexture(string id, TomlTable config, bool saveDebugLayers, CancellationToken cancel)
     {
         var debugImages = saveDebugLayers ? new List<Image<Rgba32>>() : null;
 
         // Generate the parallax in the thread pool.
-        using var newParallexImage = await Task.Run(() =>
+        var newParallexImage = await Task.Run(() =>
                 ParallaxGenerator.GenerateParallax(config, new Size(1920, 1080), _sawmill, debugImages, cancel),
             cancel);
 
@@ -158,6 +180,10 @@ public sealed partial class GeneratedParallaxCache : IPostInjectInit
                 await debugImage.SaveAsPngAsync(debugImageStream, cancel);
             }
         }
+
+        // Return ownership of the image so the caller can use it directly if the disk round-trip
+        // fails (see GenerateTexture). Caller disposes it.
+        return newParallexImage;
     }
 
     private Texture GetCachedTexture(string id)
