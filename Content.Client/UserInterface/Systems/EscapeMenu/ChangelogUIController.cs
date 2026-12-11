@@ -28,15 +28,23 @@ public sealed class ChangelogUIController : UIController
 
     public void ToggleWindow()
     {
-        EnsureWindow();
+        try
+        {
+            EnsureWindow();
 
-        if (_changeLogWindow.IsOpen)
-        {
-            _changeLogWindow.Close();
+            if (_changeLogWindow.IsOpen)
+            {
+                _changeLogWindow.Close();
+            }
+            else
+            {
+                OpenWindow();
+            }
         }
-        else
+        catch (Exception e)
         {
-            OpenWindow();
+            // On WASM an unhandled exception here would kill the whole runtime; keep the menu alive.
+            System.Console.WriteLine($"[changelog] open failed: {e}");
         }
     }
 }

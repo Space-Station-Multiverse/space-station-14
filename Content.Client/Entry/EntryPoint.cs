@@ -218,6 +218,12 @@ namespace Content.Client.Entry
                     state.SetDisconnected();
                 }
             }
+            else if (OperatingSystem.IsBrowser())
+            {
+                // The web client shows a dedicated menu (username + connect, no address box / quit).
+                // Desktop keeps using the standard MainScreen.
+                _stateManager.RequestStateChange<WebMainScreen>();
+            }
             else
             {
                 _stateManager.RequestStateChange<MainScreen>();

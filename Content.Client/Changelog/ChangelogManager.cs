@@ -42,17 +42,33 @@ namespace Content.Client.Changelog
             NewChangelogEntries = false;
             NewChangelogEntriesChanged?.Invoke();
 
-            using var sw = _resource.UserData.OpenWriteText(new ($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}"));
+            try
+            {
+                using var sw = _resource.UserData.OpenWriteText(new ($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}"));
 
-            sw.Write(MaxId.ToString());
+                sw.Write(MaxId.ToString());
+            }
+            catch (Exception e)
+            {
+                // UserData is in-memory (or absent) on the web client; never let this crash.
+                _sawmill.Warning($"Failed to save changelog read id: {e.Message}");
+            }
         }
 
         public async void Initialize()
         {
-            // Open changelog purely to compare to the last viewed date.
-            var changelogs = await LoadChangelog();
-            UpdateChangelogs(changelogs);
-            _configManager.OnValueChanged(CCVars.ServerId, OnServerIdCVarChanged);
+            try
+            {
+                // Open changelog purely to compare to the last viewed date.
+                var changelogs = await LoadChangelog();
+                UpdateChangelogs(changelogs);
+                _configManager.OnValueChanged(CCVars.ServerId, OnServerIdCVarChanged);
+            }
+            catch (Exception e)
+            {
+                // On WASM an exception escaping this async-void method kills the whole runtime.
+                _sawmill.Error($"Failed to initialize changelog: {e.Message}");
+            }
         }
 
         private void UpdateChangelogs(List<Changelog> changelogs)
@@ -87,15 +103,22 @@ namespace Content.Client.Changelog
 
         private void CheckLastSeenEntry()
         {
-            var path = new ResPath($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}");
-            if (_resource.UserData.TryReadAllText(path, out var lastReadIdText))
+            try
             {
-                LastReadId = int.Parse(lastReadIdText);
+                var path = new ResPath($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}");
+                if (_resource.UserData.TryReadAllText(path, out var lastReadIdText))
+                {
+                    LastReadId = int.Parse(lastReadIdText);
+                }
+
+                NewChangelogEntries = LastReadId < MaxId;
+
+                NewChangelogEntriesChanged?.Invoke();
             }
-
-            NewChangelogEntries = LastReadId < MaxId;
-
-            NewChangelogEntriesChanged?.Invoke();
+            catch (Exception e)
+            {
+                _sawmill.Warning($"Failed to check changelog last-read entry: {e.Message}");
+            }
         }
 
         private void OnServerIdCVarChanged(string newValue)
@@ -105,31 +128,41 @@ namespace Content.Client.Changelog
 
         public Task<List<Changelog>> LoadChangelog()
         {
-            return Task.Run(() =>
+            if (OperatingSystem.IsBrowser())
             {
-                var changelogs = new List<Changelog>();
-                var directory = new ResPath("/Changelog");
-                foreach (var file in _resource.ContentFindFiles(new ResPath("/Changelog/")))
-                {
-                    if (file.Directory != directory || file.Extension != "yml")
-                        continue;
+                // The web client runs with a single-threaded thread pool; running the (heavy) zip scan
+                // + deserialization inline is far more reliable than Task.Run on the browser. Desktop
+                // keeps the original off-thread behaviour.
+                return Task.FromResult(LoadChangelogSync());
+            }
 
-                    var yamlData = _resource.ContentFileReadYaml(file);
+            return Task.Run(LoadChangelogSync);
+        }
 
-                    if (yamlData.Documents.Count == 0)
-                        continue;
+        private List<Changelog> LoadChangelogSync()
+        {
+            var changelogs = new List<Changelog>();
+            var directory = new ResPath("/Changelog");
+            foreach (var file in _resource.ContentFindFiles(new ResPath("/Changelog/")))
+            {
+                if (file.Directory != directory || file.Extension != "yml")
+                    continue;
 
-                    var node = yamlData.Documents[0].RootNode.ToDataNodeCast<MappingDataNode>();
-                    var changelog = _serialization.Read<Changelog>(node, notNullableOverride: true);
-                    if (string.IsNullOrWhiteSpace(changelog.Name))
-                        changelog.Name = file.FilenameWithoutExtension;
+                var yamlData = _resource.ContentFileReadYaml(file);
 
-                    changelogs.Add(changelog);
-                }
+                if (yamlData.Documents.Count == 0)
+                    continue;
 
-                changelogs.Sort((a, b) => a.Order.CompareTo(b.Order));
-                return changelogs;
-            });
+                var node = yamlData.Documents[0].RootNode.ToDataNodeCast<MappingDataNode>();
+                var changelog = _serialization.Read<Changelog>(node, notNullableOverride: true);
+                if (string.IsNullOrWhiteSpace(changelog.Name))
+                    changelog.Name = file.FilenameWithoutExtension;
+
+                changelogs.Add(changelog);
+            }
+
+            changelogs.Sort((a, b) => a.Order.CompareTo(b.Order));
+            return changelogs;
         }
 
         public void PostInject()

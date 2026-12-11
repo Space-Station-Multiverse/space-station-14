@@ -51,30 +51,48 @@ namespace Content.Client.Changelog
 
         private async void PopulateChangelog()
         {
-            // Changelog is not kept in memory so load it again.
-            var changelogs = await _changelog.LoadChangelog();
-
-            Tabs.RemoveAllChildren();
-
-            var i = 0;
-            foreach (var changelog in changelogs)
+            try
             {
-                var tab = new ChangelogTab { AdminOnly = changelog.AdminOnly };
-                tab.PopulateChangelog(changelog);
+                // Changelog is not kept in memory so load it again.
+                var changelogs = await _changelog.LoadChangelog();
 
-                Tabs.AddChild(tab);
-                Tabs.SetTabTitle(i++, Loc.GetString($"changelog-tab-title-{changelog.Name}"));
+                Tabs.RemoveAllChildren();
+
+                var i = 0;
+                foreach (var changelog in changelogs)
+                {
+                    var tab = new ChangelogTab { AdminOnly = changelog.AdminOnly };
+                    tab.PopulateChangelog(changelog);
+
+                    Tabs.AddChild(tab);
+                    Tabs.SetTabTitle(i++, Loc.GetString($"changelog-tab-title-{changelog.Name}"));
+                }
+
+                VersionLabel.Text = _changelog.GetClientVersion();
+
+                TabsUpdated();
             }
-
-            VersionLabel.Text = _changelog.GetClientVersion();
-
-            TabsUpdated();
+            catch (Exception e)
+            {
+                // On the web (WASM) an exception escaping this async-void method kills the whole
+                // runtime; catch and surface it instead. Desktop behaviour is unchanged otherwise.
+                VersionLabel.Text = e.Message;
+                System.Console.WriteLine($"[changelog] populate failed: {e}");
+            }
         }
 
         private void TabsUpdated()
         {
             var tabs = Tabs.Children.OfType<ChangelogTab>().ToArray();
             var isAdmin = _adminManager.IsAdmin(true);
+
+            // No changelog data (e.g. a server/pack without /Changelog/*.yml): without this guard the
+            // empty TabContainer throws ArgumentOutOfRangeException in GetTabVisible(0) below.
+            if (tabs.Length == 0)
+            {
+                Tabs.TabsVisible = false;
+                return;
+            }
 
             var visibleTabs = 0;
             int? firstVisible = null;
