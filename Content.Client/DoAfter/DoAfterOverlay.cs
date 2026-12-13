@@ -131,6 +131,14 @@ public sealed class DoAfterOverlay : Overlay
 
                 var elapsed = time - doAfter.StartTime;
 
+                // The client game timing can momentarily lag a do-after's start time
+                // (time < StartTime), which makes the progress rectangle below invalid
+                // (left > right). `Box2.Validate` Debug.Asserts that, and an unhandled
+                // assertion aborts DEBUG builds (e.g. the wasm web client) — clamp so an
+                // unstarted do-after renders an empty bar instead of crashing.
+                if (elapsed < TimeSpan.Zero)
+                    elapsed = TimeSpan.Zero;
+
                 var alpha = MathHelper.Lerp(0f, maxAlpha, (float)Math.Clamp(elapsed / MaxAlphaTime, 0.0, 1.0));
                 // fade out if doafter finished
                 if (elapsed >= doAfter.Args.Delay)
@@ -158,18 +166,20 @@ public sealed class DoAfterOverlay : Overlay
                 if (doAfter.CancelledTime != null)
                 {
                     elapsed = doAfter.CancelledTime.Value - doAfter.StartTime;
-                    elapsedRatio = (float)Math.Min(1, elapsed.TotalSeconds / doAfter.Args.Delay.TotalSeconds);
+                    elapsedRatio = (float)MathHelper.Clamp(elapsed.TotalSeconds / doAfter.Args.Delay.TotalSeconds, 0, 1);
                     var cancelElapsed = (time - doAfter.CancelledTime.Value).TotalSeconds;
                     var flash = Math.Floor(cancelElapsed / FlashTime) % 2 == 0;
                     color = GetProgressColor(0, flash ? alpha : 0);
                 }
                 else
                 {
-                    elapsedRatio = (float)Math.Min(1, elapsed.TotalSeconds / doAfter.Args.Delay.TotalSeconds);
+                    elapsedRatio = (float)MathHelper.Clamp(elapsed.TotalSeconds / doAfter.Args.Delay.TotalSeconds, 0, 1);
                     color = GetProgressColor(elapsedRatio, alpha);
                 }
 
-                var xProgress = (EndX - StartX) * elapsedRatio + StartX;
+                // Keep the progress box valid no matter what (an unclamped ratio could otherwise
+                // make left > right and trip the Box2 assertion on DEBUG builds).
+                var xProgress = MathHelper.Clamp((EndX - StartX) * elapsedRatio + StartX, StartX, EndX);
                 var box = new Box2(new Vector2(StartX, 3f) / EyeManager.PixelsPerMeter, new Vector2(xProgress, 4f) / EyeManager.PixelsPerMeter);
                 box = box.Translated(position);
                 handle.DrawRect(box, color);
