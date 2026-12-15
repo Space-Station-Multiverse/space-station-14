@@ -218,7 +218,7 @@ namespace Content.Client.Entry
                     state.SetDisconnected();
                 }
             }
-            else if (OperatingSystem.IsBrowser())
+            else if (WebMenuHooks.IsWebClient)
             {
                 // The web client shows a dedicated menu (username + connect, no address box / quit).
                 // Desktop keeps using the standard MainScreen.

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Content.Client.MainMenu;
 using Content.Shared.CCVar;
 using Robust.Shared;
 using Robust.Shared.Configuration;
@@ -128,7 +129,7 @@ namespace Content.Client.Changelog
 
         public Task<List<Changelog>> LoadChangelog()
         {
-            if (OperatingSystem.IsBrowser())
+            if (WebMenuHooks.IsWebClient)
             {
                 // The web client runs with a single-threaded thread pool; running the (heavy) zip scan
                 // + deserialization inline is far more reliable than Task.Run on the browser. Desktop

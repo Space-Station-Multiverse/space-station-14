@@ -2,6 +2,7 @@ using Content.Client.Changelog;
 using JetBrains.Annotations;
 using Robust.Client.State;
 using Robust.Client.UserInterface.Controllers;
+using Robust.Shared.Log;
 
 namespace Content.Client.UserInterface.Systems.EscapeMenu;
 
@@ -44,7 +45,8 @@ public sealed class ChangelogUIController : UIController
         catch (Exception e)
         {
             // On WASM an unhandled exception here would kill the whole runtime; keep the menu alive.
-            System.Console.WriteLine($"[changelog] open failed: {e}");
+            // Use a sawmill rather than System.Console (not on the sandbox whitelist).
+            Logger.GetSawmill("changelog").Warning($"[changelog] open failed: {e}");
         }
     }
 }
