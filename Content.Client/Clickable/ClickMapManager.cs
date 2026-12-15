@@ -95,6 +95,54 @@ namespace Content.Client.Clickable
             return SampleClickMap(rsiData.ClickMap, pos, rsi.Size, offset);
         }
 
+        /// <summary>Diagnostic: ASCII-dump the click map cell (frame-sized, at the state's atlas
+        /// offset) so the art the click map thinks is at a state's region can be compared with what
+        /// actually renders. '#' = occluded, '.' = transparent.</summary>
+        public string DiagDumpCell(RSI rsi, RSI.StateId state, RsiDirection dir, int frame)
+        {
+            if (!_rsiMaps.TryGetValue(rsi, out var rsiData))
+                return "no-rsi-clickmap";
+
+            if (!rsiData.Offsets.TryGetValue(state, out var stateDat) || stateDat.Length <= (int) dir)
+                return "no-state-offset";
+
+            var dirDat = stateDat[(int) dir];
+            if (dirDat.Length <= frame)
+                return "no-frame-offset";
+
+            var offset = dirDat[frame];
+            var (w, h) = rsi.Size;
+            var sb = new System.Text.StringBuilder();
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = 0; x < w; x++)
+                    sb.Append(rsiData.ClickMap.IsOccluded((x, y) + offset) ? '#' : '.');
+                sb.Append('|');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Diagnostic: report the atlas offset the click map would sample for a given
+        /// state/direction/frame, so click-vs-render misalignment can be measured externally.</summary>
+        public bool TryDiagOffset(RSI rsi, RSI.StateId state, RsiDirection dir, int frame, out Vector2i offset, out Vector2i atlasSize)
+        {
+            offset = default;
+            atlasSize = default;
+            if (!_rsiMaps.TryGetValue(rsi, out var rsiData))
+                return false;
+
+            atlasSize = rsi.Size;
+            if (!rsiData.Offsets.TryGetValue(state, out var stateDat) || stateDat.Length <= (int) dir)
+                return false;
+
+            var dirDat = stateDat[(int) dir];
+            if (dirDat.Length <= frame)
+                return false;
+
+            offset = dirDat[frame];
+            return true;
+        }
+
         private static bool SampleClickMap(ClickMap map, Vector2i pos, Vector2i bounds, Vector2i offset)
         {
             var (width, height) = bounds;
@@ -213,5 +261,11 @@ namespace Content.Client.Clickable
         public bool IsOccluding(Texture texture, Vector2i pos);
 
         public bool IsOccluding(RSI rsi, RSI.StateId state, RsiDirection dir, int frame, Vector2i pos);
+
+        /// <summary>Diagnostic: the atlas offset the click map samples for a state/direction/frame.</summary>
+        public bool TryDiagOffset(RSI rsi, RSI.StateId state, RsiDirection dir, int frame, out Vector2i offset, out Vector2i atlasSize);
+
+        /// <summary>Diagnostic: ASCII-dump the click map cell for a state/direction/frame.</summary>
+        public string DiagDumpCell(RSI rsi, RSI.StateId state, RsiDirection dir, int frame);
     }
 }
