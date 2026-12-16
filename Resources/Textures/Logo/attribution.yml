@@ -2,3 +2,8 @@ files: ["icon.ico, logo.png, logo.svg"]
   license: "CC-BY-SA-4.0"
   copyright: "By AftrLite"
   source: "https://github.com/space-wizards/space-station-14/pull/44473/"
+
+files: ["logo-ssmv-600px.png", "logo-ssmv-full.png"]
+  license: "Change it to your own downstream's logo :)"
+  copyright: "By Skye"
+  source: "https://spacestationmultiverse.com"
