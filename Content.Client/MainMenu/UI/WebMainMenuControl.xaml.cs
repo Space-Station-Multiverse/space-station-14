@@ -50,7 +50,7 @@ public sealed partial class WebMainMenuControl : Control
 
         BackgroundParallax.ParallaxPrototype = _random.Pick(Parallaxes).Id;
 
-        var logoTexture = resCache.GetResource<TextureResource>("/Textures/Logo/logo.png");
+        var logoTexture = resCache.GetResource<TextureResource>("/Textures/Logo/logo-ssmv-600px.png");
         Logo.Texture = logoTexture;
 
         var currentUserName = configMan.GetCVar(CVars.PlayerName);
