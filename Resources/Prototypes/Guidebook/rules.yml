@@ -9,6 +9,13 @@
   text: "/ServerInfo/Guidebook/ServerRules/DefaultRules.xml"
 
 - type: guideEntry
+  id: ExperimentalRuleset
+  name: guide-entry-rules-experimental
+  ruleEntry: true
+  priority: 10
+  text: "/ServerInfo/Guidebook/ServerRules/ExperimentalRules.xml"
+
+- type: guideEntry
   id: CoreRuleset
   name: guide-entry-rules-core-only
   ruleEntry: true
